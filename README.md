@@ -146,11 +146,12 @@ Expone herramientas de solo consulta, protegidas con JWT de Admin:
 ## Reglas de negocio importantes
 
 - **El total lo calcula el servidor** con `PedidoService.CalcularTotalAsync`: suma de productos + tarifa de envío elegida + IVA.
-- **Envío:** si el subtotal de productos es de **$500 MXN o más**, el envío es gratis (`Envio.Aplicar` en `Models/Envio.cs`). Por debajo de ese monto se cobra la tarifa cotizada con Skydropx. La misma regla se aplica en `PedidoService` y en el cobro de Mercado Pago, y el costo guardado en el pedido (`CostoEnvio`) es el que realmente se cobró.
+- **Envío:** si el subtotal de productos es de **$500 MXN o más**, el envío es gratis (`Envio.Aplicar` en `Models/Envio.cs`). Por debajo de ese monto se cobra la tarifa cotizada con Skydropx. El pedido guarda `CostoEnvio` (tarifa cotizada) y `DescuentoEnvio` (descuento aplicado), y el total cobrado es productos + (`CostoEnvio` − `DescuentoEnvio`) + IVA. La misma regla se aplica en `PedidoService` y en el cobro de Mercado Pago.
 - **Verificación antes de guardar:** con Mercado Pago se consulta el pago (estado `approved`, importe, moneda, usuario y productos del `metadata`); con PayPal se valida y captura la orden. Si algo no coincide, **no se crea el pedido**.
 - **Transacción:** descuento de stock, pedido y detalle se guardan juntos; si falla, se revierte.
 - **Cotización de envío:** debe pertenecer al usuario, no estar vencida y coincidir con el domicilio (CP, estado, ciudad y colonia).
-- **Factura:** solo para pedidos con estado "Entregado", una por pedido, IVA 16 % (`TasaOCuota 0.160000`), clave SAT `65210301`.
+- **Factura:** solo para pedidos con estado "Entregado", una por pedido, IVA 16 % (`TasaOCuota 0.160000`), clave SAT `65210301`. Si hubo envío gratis, el envío aparece por su importe cotizado con el atributo `Descuento` (CFDI 4.0), y el total fiscal coincide con lo cobrado. Facturama recibe el descuento como `Discount` en cada item.
+- **Venta interna (serie V):** `registrarVenta` genera un comprobante de control interno con el mismo criterio de envío y descuento. No es CFDI.
 - **Errores:** las excepciones de validación llegan al cliente como mensajes legibles; cualquier otra devuelve un 500 genérico sin detalles internos.
 
 ## Pruebas
