@@ -204,6 +204,8 @@ app.MapPost("/api/imagenes", async (
         });
     }
 })
+
+
 .RequireAuthorization(policy => policy.RequireRole("Admin"))
 .DisableAntiforgery();
 
