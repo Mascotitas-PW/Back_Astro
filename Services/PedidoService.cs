@@ -45,7 +45,7 @@ public sealed class PedidoService(AppDbContext context, ITopicEventSender sender
     {
         var (_, _, subtotal) = await PrepararAsync(usuarioId, items, ct);
         var tarifa = await ObtenerTarifaAsync(usuarioId, cotizacionEnvioId, rateId, null, ct);
-        return ConIva(subtotal + tarifa.Importe);
+        return ConIva(subtotal + back.Models.Envio.Aplicar(subtotal, tarifa.Importe));
     }
 
     // verificarPago se ejecuta con el total ya calculado y ANTES de guardar nada:
@@ -61,7 +61,8 @@ public sealed class PedidoService(AppDbContext context, ITopicEventSender sender
         var tarifa = await ObtenerTarifaAsync(
             datos.UsuarioId, datos.CotizacionEnvioId, datos.RateId,
             new DireccionCotizacion(datos.CodigoPostal!, datos.Estado!, datos.Ciudad!, datos.Colonia!), ct);
-        var total = ConIva(subtotal + tarifa.Importe);
+        var envio = back.Models.Envio.Aplicar(subtotal, tarifa.Importe);
+        var total = ConIva(subtotal + envio);
 
         if (verificarPago is not null)
             await verificarPago(total);
@@ -108,7 +109,7 @@ public sealed class PedidoService(AppDbContext context, ITopicEventSender sender
                 SkydropxRateId = tarifa.Id,
                 Paqueteria = tarifa.Paqueteria,
                 ServicioEnvio = tarifa.Servicio,
-                CostoEnvio = tarifa.Importe
+                CostoEnvio = envio
             };
 
             context.Pedidos.Add(pedido);
