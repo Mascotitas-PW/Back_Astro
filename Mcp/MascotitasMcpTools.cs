@@ -22,7 +22,10 @@ public sealed class MascotitasMcpTools
         return await q.OrderBy(p => p.Nombre)
             .Select(p => (object)new
             {
-                p.Id, p.Nombre, p.Precio, p.Stock,
+                p.Id,
+                p.Nombre,
+                p.Precio,
+                p.Stock,
                 Categoria = p.Categoria != null ? p.Categoria.Nombre : "Sin categoría"
             })
             .ToArrayAsync();

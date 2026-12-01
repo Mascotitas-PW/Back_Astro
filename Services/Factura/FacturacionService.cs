@@ -380,9 +380,9 @@ public sealed class FacturacionService(
         var iva = conceptos.Sum(c => decimal.Round(decimal.Round(c.PrecioUnitario * c.Cantidad, 2) * 0.16m, 2));
         var total = subtotal + iva;
 
-       var fp = pedido.Status?.Contains("PayPal", StringComparison.OrdinalIgnoreCase) == true ? "PayPal"
-       : pedido.Status?.Contains("Mercado", StringComparison.OrdinalIgnoreCase) == true ? "Tarjeta"
-       : "Efectivo";
+        var fp = pedido.Status?.Contains("PayPal", StringComparison.OrdinalIgnoreCase) == true ? "PayPal"
+        : pedido.Status?.Contains("Mercado", StringComparison.OrdinalIgnoreCase) == true ? "Tarjeta"
+        : "Efectivo";
         var formaPago = CatalogosSat.FormaPago(fp);
 
         var fechaMexico = ObtenerHoraMexico();
@@ -400,15 +400,22 @@ public sealed class FacturacionService(
 
         var factura = new Models.Factura
         {
-            PedidoId = pedidoId, UsuarioId = usuarioId,
-            TipoComprobante = "I", Serie = "A", Folio = ultimoFolio + 1,
-            RfcReceptor = rfcReceptor, RazonSocialReceptor = razonSocial,
+            PedidoId = pedidoId,
+            UsuarioId = usuarioId,
+            TipoComprobante = "I",
+            Serie = "A",
+            Folio = ultimoFolio + 1,
+            RfcReceptor = rfcReceptor,
+            RazonSocialReceptor = razonSocial,
             RegimenFiscalReceptor = regimenReceptor,
             CodigoPostalReceptor = cpReceptor,
             DomicilioFiscalReceptor = domicilioReceptor,
             UsoCfdi = usoCfdi,
-            Subtotal = subtotal, Iva = iva, Total = total,
-            FormaPago = formaPago, MetodoPago = "PUE",
+            Subtotal = subtotal,
+            Iva = iva,
+            Total = total,
+            FormaPago = formaPago,
+            MetodoPago = "PUE",
             FechaEmision = datos.FechaEmision,
             Xml = Encoding.UTF8.GetBytes(xml),
             Pdf = Encoding.UTF8.GetBytes(html),
@@ -474,12 +481,25 @@ public sealed class FacturacionService(
 
         var factura = new Models.Factura
         {
-            PedidoId = pedidoId, UsuarioId = adminId, Origen = "Empresa", TipoComprobante = "I",
-            Serie = "V", Folio = folio, RfcReceptor = "XAXX010101000", RazonSocialReceptor = nombre,
-            RegimenFiscalReceptor = "616", CodigoPostalReceptor = pedido.CodigoPostalEntrega ?? "00000", UsoCfdi = "S01",
-            Subtotal = subtotal, Iva = iva, Total = total,
-            FormaPago = CatalogosSat.FormaPago(fp), MetodoPago = "PUE", FechaEmision = fecha,
-            Pdf = Encoding.UTF8.GetBytes(html), Estado = "Registrada"
+            PedidoId = pedidoId,
+            UsuarioId = adminId,
+            Origen = "Empresa",
+            TipoComprobante = "I",
+            Serie = "V",
+            Folio = folio,
+            RfcReceptor = "XAXX010101000",
+            RazonSocialReceptor = nombre,
+            RegimenFiscalReceptor = "616",
+            CodigoPostalReceptor = pedido.CodigoPostalEntrega ?? "00000",
+            UsoCfdi = "S01",
+            Subtotal = subtotal,
+            Iva = iva,
+            Total = total,
+            FormaPago = CatalogosSat.FormaPago(fp),
+            MetodoPago = "PUE",
+            FechaEmision = fecha,
+            Pdf = Encoding.UTF8.GetBytes(html),
+            Estado = "Registrada"
         };
         context.Facturas.Add(factura);
         await context.SaveChangesAsync(ct);
@@ -504,8 +524,10 @@ public sealed class FacturacionService(
             Issuer = new { FiscalRegime = d.RegimenEmisor, Rfc = d.RfcEmisor, TaxName = d.NombreEmisor },
             Receiver = new
             {
-                Rfc = d.RfcReceptor, Name = d.NombreReceptor,
-                CfdiUse = d.UsoCfdi, FiscalRegime = d.RegimenReceptor,
+                Rfc = d.RfcReceptor,
+                Name = d.NombreReceptor,
+                CfdiUse = d.UsoCfdi,
+                FiscalRegime = d.RegimenReceptor,
                 TaxZipCode = d.CpReceptor
             },
             Items = d.Conceptos.Select(c =>

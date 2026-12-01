@@ -13,7 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<Domicilio> Domicilios => Set<Domicilio>();
     public DbSet<CotizacionEnvio> CotizacionesEnvio => Set<CotizacionEnvio>();
     public DbSet<AceptacionLegal> AceptacionesLegales => Set<AceptacionLegal>();
-    
+
     public DbSet<Factura> Facturas => Set<Factura>();
     public DbSet<DatosFiscalesCliente> DatosFiscalesClientes => Set<DatosFiscalesCliente>();
 

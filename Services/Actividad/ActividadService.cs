@@ -43,7 +43,10 @@ public sealed class MongoActividadService : IActividadService
         {
             await _coleccion.InsertOneAsync(new EventoActividad
             {
-                Tipo = tipo, UsuarioId = usuarioId, Detalle = detalle, FechaUtc = DateTime.UtcNow
+                Tipo = tipo,
+                UsuarioId = usuarioId,
+                Detalle = detalle,
+                FechaUtc = DateTime.UtcNow
             });
         }
         catch (Exception ex)

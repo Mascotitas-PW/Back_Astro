@@ -131,7 +131,7 @@ public class PedidoMutation
             throw new GraphQLException(ex.Message);
         }
     }
-    
+
     // El front llama a actualizarStatusPedido(pedidoId, status)
     private static readonly string[] EstadosValidos = { "Pendiente", "Enviado", "Entregado" };
 
