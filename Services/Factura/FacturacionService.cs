@@ -74,7 +74,7 @@ public static class CatalogosSat
 // ── DATOS PARA GENERAR XML Y HTML ──────────────────────────────────────────
 public sealed record ConceptoDoc(
     string ClaveProdServ, string ClaveUnidad, string UnidadNombre,
-    string Descripcion, int Cantidad, decimal PrecioUnitario);
+    string Descripcion, int Cantidad, decimal PrecioUnitario, decimal Descuento = 0m);
 
 public sealed record DatosDoc(
     string Serie, int Folio, DateTime FechaEmision,
@@ -83,7 +83,7 @@ public sealed record DatosDoc(
     string RfcReceptor, string NombreReceptor, string RegimenReceptor,
     string CpReceptor, string? DomicilioReceptor, string UsoCfdi,
     decimal Subtotal, decimal Iva, decimal Total,
-    List<ConceptoDoc> Conceptos);
+    List<ConceptoDoc> Conceptos, decimal Descuento = 0m);
 
 // ── GENERADOR XML CFDI 4.0 ─────────────────────────────────────────────────
 public static class XmlCfdi40
@@ -91,19 +91,22 @@ public static class XmlCfdi40
     public static string Generar(DatosDoc d)
     {
         string M(decimal v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+        var descCmp = d.Descuento > 0 ? $" Descuento=\"{M(d.Descuento)}\"" : "";
         var conceptos = new StringBuilder();
         foreach (var c in d.Conceptos)
         {
             var imp = decimal.Round(c.PrecioUnitario * c.Cantidad, 2);
-            var iva = decimal.Round(imp * 0.16m, 2);
+            var baseImp = imp - c.Descuento;
+            var iva = decimal.Round(baseImp * 0.16m, 2);
+            var descAttr = c.Descuento > 0 ? $" Descuento=\"{M(c.Descuento)}\"" : "";
             conceptos.AppendLine($"""
         <cfdi:Concepto ClaveProdServ="{c.ClaveProdServ}" Cantidad="{c.Cantidad}"
                        ClaveUnidad="{c.ClaveUnidad}" Unidad="{EX(c.UnidadNombre)}"
                        Descripcion="{EX(c.Descripcion)}"
-                       ValorUnitario="{M(c.PrecioUnitario)}" Importe="{M(imp)}" ObjetoImp="02">
+                       ValorUnitario="{M(c.PrecioUnitario)}" Importe="{M(imp)}"{descAttr} ObjetoImp="02">
           <cfdi:Impuestos>
             <cfdi:Traslados>
-              <cfdi:Traslado Base="{M(imp)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="{M(iva)}"/>
+              <cfdi:Traslado Base="{M(baseImp)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="{M(iva)}"/>
             </cfdi:Traslados>
           </cfdi:Impuestos>
         </cfdi:Concepto>
@@ -120,7 +123,7 @@ public static class XmlCfdi40
   Fecha="{d.FechaEmision:yyyy-MM-ddTHH:mm:ss}"
   Sello="PENDIENTE_TIMBRADO" FormaPago="{d.FormaPago}"
   NoCertificado="PENDIENTE_TIMBRADO" Certificado="PENDIENTE_TIMBRADO"
-  SubTotal="{M(d.Subtotal)}" Moneda="MXN" Total="{M(d.Total)}"
+  SubTotal="{M(d.Subtotal)}" Moneda="MXN" Total="{M(d.Total)}"{descCmp}
   TipoDeComprobante="I" MetodoPago="{d.MetodoPago}"
   LugarExpedicion="{d.CpEmisor}" Exportacion="01">
 
@@ -135,7 +138,7 @@ public static class XmlCfdi40
 
   <cfdi:Impuestos TotalImpuestosTrasladados="{M(d.Iva)}">
     <cfdi:Traslados>
-      <cfdi:Traslado Base="{M(d.Subtotal)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="{M(d.Iva)}"/>
+      <cfdi:Traslado Base="{M(d.Subtotal - d.Descuento)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="{M(d.Iva)}"/>
     </cfdi:Traslados>
   </cfdi:Impuestos>
 
@@ -160,7 +163,8 @@ public static class HtmlCfdi40
         foreach (var c in d.Conceptos)
         {
             var imp = decimal.Round(c.PrecioUnitario * c.Cantidad, 2);
-            var iva = decimal.Round(imp * 0.16m, 2);
+            var baseImp = imp - c.Descuento;
+            var iva = decimal.Round(baseImp * 0.16m, 2);
             filas.Append($"""
             <tr>
               <td>{c.ClaveProdServ}</td>
@@ -171,9 +175,11 @@ public static class HtmlCfdi40
               <td class="r">${M(c.PrecioUnitario)}</td>
               <td class="r">${M(imp)}</td>
             </tr>
-            <tr class="sr"><td colspan="6" class="nota-iva">IVA 16%, Base: ${M(imp)}</td><td class="r nota-iva">${M(iva)}</td></tr>
+            <tr class="sr"><td colspan="6" class="nota-iva">IVA 16%, Base: ${M(baseImp)}</td><td class="r nota-iva">${M(iva)}</td></tr>
 """);
         }
+
+        var filaDescuento = d.Descuento > 0 ? $"<tr><td>Descuento</td><td class=\"r\">-${M(d.Descuento)}</td></tr>" : "";
 
         var uuidLinea = uuid is not null
             ? $"<b>Folio Fiscal (UUID)</b><span>{EH(uuid)}</span>"
@@ -225,7 +231,7 @@ public static class HtmlCfdi40
   <div class="folio-box"><span>Folio</span><strong>{{EH(d.Serie)}}{{d.Folio}}</strong></div>
   <div style="line-height:1.5">
     <div style="font-weight:800;font-size:22px">Mascotitas</div>
-    <div style="color:#555">{{EH(d.NombreEmisor)}} · VENTA DE ARTÍCULOS PARA MASCOTAS</div>
+    <div style="color:#555">VENTA DE ARTÍCULOS PARA MASCOTAS</div>
   </div>
   <h1 style="margin-top:12px">Factura</h1>
   <div style="clear:both"></div>
@@ -234,7 +240,6 @@ public static class HtmlCfdi40
 <div class="grid">
   <div class="box">
     <h2>Emisor</h2>
-    <div style="font-weight:700;font-size:13px;margin-bottom:4px">{{EH(d.NombreEmisor)}}</div>
     <div class="kv">
       <b>RFC</b><span>{{d.RfcEmisor}}</span>
       <b>Régimen Fiscal</b><span>{{EH(CatalogosSat.RegimenesFiscales.GetValueOrDefault(d.RegimenEmisor, d.RegimenEmisor))}}</span>
@@ -289,6 +294,7 @@ public static class HtmlCfdi40
   </div>
   <table class="totales">
     <tr><td>Subtotal</td><td class="r">${{M(d.Subtotal)}}</td></tr>
+    {{filaDescuento}}
     <tr><td>IVA 16%</td><td class="r">${{M(d.Iva)}}</td></tr>
     <tr class="total-row"><td>Total</td><td class="r">${{M(d.Total)}}</td></tr>
   </table>
@@ -374,11 +380,12 @@ public sealed class FacturacionService(
         }).ToList();
 
         if ((pedido.CostoEnvio ?? 0m) > 0)
-            conceptos.Add(new ConceptoDoc("78102200", "E48", "Servicio", "Envío (paquetería)", 1, pedido.CostoEnvio!.Value));
+            conceptos.Add(new ConceptoDoc("78102200", "E48", "Servicio", "Envío (paquetería)", 1, pedido.CostoEnvio!.Value, pedido.DescuentoEnvio ?? 0m));
 
         var subtotal = conceptos.Sum(c => decimal.Round(c.PrecioUnitario * c.Cantidad, 2));
-        var iva = conceptos.Sum(c => decimal.Round(decimal.Round(c.PrecioUnitario * c.Cantidad, 2) * 0.16m, 2));
-        var total = subtotal + iva;
+        var descuento = conceptos.Sum(c => c.Descuento);
+        var iva = conceptos.Sum(c => decimal.Round((decimal.Round(c.PrecioUnitario * c.Cantidad, 2) - c.Descuento) * 0.16m, 2));
+        var total = subtotal - descuento + iva;
 
         var fp = pedido.Status?.Contains("PayPal", StringComparison.OrdinalIgnoreCase) == true ? "PayPal"
         : pedido.Status?.Contains("Mercado", StringComparison.OrdinalIgnoreCase) == true ? "Tarjeta"
@@ -393,7 +400,7 @@ public sealed class FacturacionService(
             RfcEmisor, NombreEmisor, RegimenEmisor, CpEmisor,
             rfcReceptor, razonSocial, regimenReceptor, cpReceptor,
             domicilioReceptor, usoCfdi,
-            subtotal, iva, total, conceptos);
+            subtotal, iva, total, conceptos, descuento);
 
         var xml = XmlCfdi40.Generar(datos);
         var html = HtmlCfdi40.Generar(datos, null);
@@ -462,9 +469,10 @@ public sealed class FacturacionService(
             d.Cantidad, (decimal)d.PrecioUnitario)).ToList();
 
         var envio = pedido.CostoEnvio ?? 0m;
+        var descuentoEnvio = pedido.DescuentoEnvio ?? 0m;
         var subtotal = decimal.Round(conceptos.Sum(c => c.PrecioUnitario * c.Cantidad) + envio, 2);
-        var iva = decimal.Round(subtotal * 0.16m, 2);
-        var total = subtotal + iva;
+        var iva = decimal.Round((subtotal - descuentoEnvio) * 0.16m, 2);
+        var total = subtotal - descuentoEnvio + iva;
 
         var fp = string.IsNullOrWhiteSpace(formaPago)
             ? (pedido.Status!.Contains("PayPal", StringComparison.OrdinalIgnoreCase) ? "PayPal"
@@ -477,7 +485,7 @@ public sealed class FacturacionService(
 
         var html = HtmlVenta.Generar(new DatosVenta("V", folio, fecha, pedidoId, nombre, pedido.Telefono,
             pedido.DireccionEntrega, fp, envio, subtotal, iva, total,
-            string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim(), conceptos, NombreEmisor, RfcEmisor));
+            string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim(), conceptos, NombreEmisor, RfcEmisor, descuentoEnvio));
 
         var factura = new Models.Factura
         {
@@ -533,7 +541,8 @@ public sealed class FacturacionService(
             Items = d.Conceptos.Select(c =>
             {
                 var sub = decimal.Round(c.PrecioUnitario * c.Cantidad, 2);
-                var tax = decimal.Round(sub * 0.16m, 2);
+                var baseImp = sub - c.Descuento;
+                var tax = decimal.Round(baseImp * 0.16m, 2);
                 return new
                 {
                     ProductCode = c.ClaveProdServ,
@@ -543,6 +552,7 @@ public sealed class FacturacionService(
                     Quantity = (double)c.Cantidad,
                     UnitPrice = (double)c.PrecioUnitario,
                     Subtotal = (double)sub,
+                    Discount = (double)c.Descuento,
                     Taxes = new[] { new
                     {
                         Total = (double)tax,
@@ -551,7 +561,7 @@ public sealed class FacturacionService(
                         IsRetention = false,
                         IsFederal = true
                     }},
-                    Total = (double)(sub + tax)
+                    Total = (double)(baseImp + tax)
                 };
             }).ToArray()
         };
@@ -633,7 +643,7 @@ public sealed class FacturacionException(string message) : Exception(message);
 public sealed record DatosVenta(
     string Serie, int Folio, DateTime Fecha, int PedidoId, string Cliente, string? Telefono, string? Direccion,
     string FormaPago, decimal Envio, decimal Subtotal, decimal Iva, decimal Total, string? Observaciones,
-    List<ConceptoDoc> Conceptos, string NombreEmisor, string RfcEmisor);
+    List<ConceptoDoc> Conceptos, string NombreEmisor, string RfcEmisor, decimal DescuentoEnvio = 0m);
 
 public static class HtmlVenta
 {
@@ -643,6 +653,7 @@ public static class HtmlVenta
 
     public static string Generar(DatosVenta d)
     {
+        var filaDescuentoV = d.DescuentoEnvio > 0 ? $"<tr><td>Descuento de envío</td><td class=\"r\">-${M(d.DescuentoEnvio)}</td></tr>" : "";
         var filas = new StringBuilder();
         foreach (var c in d.Conceptos)
             filas.Append($"<tr><td>{EH(c.Descripcion)}</td><td class=\"r\">{c.Cantidad}</td><td class=\"r\">${M(c.PrecioUnitario)}</td><td class=\"r\">${M(c.PrecioUnitario * c.Cantidad)}</td></tr>");
@@ -670,7 +681,7 @@ td{padding:7px 8px;border-bottom:1px solid #eee}.r{text-align:right}
 .pie{margin-top:18px;text-align:center;color:#5C4A38;font-size:11px;border-top:1px solid #ddd;padding-top:10px}
 </style></head><body>
 <div class="top">
-  <div><h1>Mascotitas</h1><div class="sub">{{EH(d.NombreEmisor)}} · RFC {{d.RfcEmisor}}</div><div class="sub">Comprobante de venta</div></div>
+  <div><h1>Mascotitas</h1><div class="sub">RFC {{d.RfcEmisor}}</div><div class="sub">Comprobante de venta</div></div>
   <div class="folio"><span>Folio</span><strong>{{d.Serie}}{{d.Folio}}</strong></div>
 </div>
 <div class="grid">
@@ -680,6 +691,7 @@ td{padding:7px 8px;border-bottom:1px solid #eee}.r{text-align:right}
 <table><thead><tr><th>Descripción</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Importe</th></tr></thead><tbody>{{filas}}</tbody></table>
 <table class="tot">
   <tr><td>Subtotal</td><td class="r">${{M(d.Subtotal)}}</td></tr>
+  {{filaDescuentoV}}
   <tr><td>IVA 16%</td><td class="r">${{M(d.Iva)}}</td></tr>
   <tr class="t"><td>Total</td><td class="r">${{M(d.Total)}}</td></tr>
 </table>
