@@ -109,7 +109,8 @@ public sealed class PedidoService(AppDbContext context, ITopicEventSender sender
                 SkydropxRateId = tarifa.Id,
                 Paqueteria = tarifa.Paqueteria,
                 ServicioEnvio = tarifa.Servicio,
-                CostoEnvio = envio
+                CostoEnvio = tarifa.Importe,
+                DescuentoEnvio = tarifa.Importe - envio
             };
 
             context.Pedidos.Add(pedido);

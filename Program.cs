@@ -204,8 +204,6 @@ app.MapPost("/api/imagenes", async (
         });
     }
 })
-
-
 .RequireAuthorization(policy => policy.RequireRole("Admin"))
 .DisableAntiforgery();
 
@@ -297,6 +295,7 @@ using (var scope = app.Services.CreateScope())
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Pedido\" ADD COLUMN IF NOT EXISTS \"Paqueteria\" text NULL");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Pedido\" ADD COLUMN IF NOT EXISTS \"ServicioEnvio\" text NULL");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Pedido\" ADD COLUMN IF NOT EXISTS \"CostoEnvio\" numeric NULL");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Pedido\" ADD COLUMN IF NOT EXISTS \"DescuentoEnvio\" numeric NULL");
         await db.Database.ExecuteSqlRawAsync(
             "ALTER TABLE \"Pedido\" ADD COLUMN IF NOT EXISTS \"NumeroPedidoUsuario\" integer NOT NULL DEFAULT 0");
         await db.Database.ExecuteSqlRawAsync("""

@@ -22,5 +22,6 @@ namespace back.Models
         public string? Paqueteria { get; set; }
         public string? ServicioEnvio { get; set; }
         public decimal? CostoEnvio { get; set; }
+        public decimal? DescuentoEnvio { get; set; }
     }
 }
