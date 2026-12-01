@@ -309,6 +309,7 @@ using (var scope = app.Services.CreateScope())
         await db.Database.ExecuteSqlRawAsync(
             "CREATE UNIQUE INDEX IF NOT EXISTS \"UX_Pedido_Usuario_Numero\" ON \"Pedido\" (\"UsuarioId\", \"NumeroPedidoUsuario\")");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Factura\" ADD COLUMN IF NOT EXISTS \"Origen\" text NOT NULL DEFAULT 'Cliente'");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Factura\" ADD COLUMN IF NOT EXISTS \"NumeroPedido\" integer NOT NULL DEFAULT 0");
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS "CotizacionEnvio" (
                 "Id" uuid PRIMARY KEY,
@@ -373,6 +374,7 @@ using (var scope = app.Services.CreateScope())
                 "Id" serial PRIMARY KEY,
                 "PedidoId" integer NOT NULL,
                 "UsuarioId" integer NOT NULL,
+                "NumeroPedido" integer NOT NULL DEFAULT 0,
                 "TipoComprobante" text NOT NULL DEFAULT 'I',
                 "Serie" text NOT NULL DEFAULT 'A',
                 "Folio" integer NOT NULL,
