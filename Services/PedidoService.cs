@@ -1,6 +1,7 @@
 using back.GraphQL;
 using back.Models;
 using back.Payments;
+using back.Services.Actividad;
 using HotChocolate.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +25,7 @@ public sealed record NuevoPedido(
 
 // Único lugar donde se crea un pedido (Mercado Pago, PayPal y pagos fuera de línea).
 // Lanza PaymentRequestException ante datos inválidos; quien lo llame decide cómo mostrarlo.
-public sealed class PedidoService(AppDbContext context, ITopicEventSender sender)
+public sealed class PedidoService(AppDbContext context, ITopicEventSender sender, IActividadService? actividad = null)
 {
     public const decimal TasaIva = 0.16m;
 
@@ -121,6 +122,9 @@ public sealed class PedidoService(AppDbContext context, ITopicEventSender sender
             await tx.CommitAsync(ct);
 
             await PublicarAsync(productos.Values, pedido);
+            if (actividad is not null)
+                await actividad.RegistrarAsync("pedido_creado", pedido.UsuarioId,
+                    $"Pedido {pedido.Id} por {pedido.Total:0.00} MXN ({pedido.Status})");
             return pedido;
         }
         catch

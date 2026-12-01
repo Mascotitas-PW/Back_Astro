@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using back.Models;
 using back.Payments;
+using back.Services.Actividad;
+using back.Services.Auth;
 using back.Services.Pedidos;
 using HotChocolate;
 using HotChocolate.Authorization;
@@ -130,12 +132,30 @@ public class PedidoMutation
         }
     }
     
+    // El front llama a actualizarStatusPedido(pedidoId, status)
+    private static readonly string[] EstadosValidos = { "Pendiente", "Enviado", "Entregado" };
+
     [Authorize(Roles = new[] { "Admin" })]
-public async Task<Pedido> ActualizarEstadoPedido(int id, string status, [Service] AppDbContext ctx)
-{
-    var p = await ctx.Pedidos.FirstOrDefaultAsync(x => x.Id == id) ?? throw new GraphQLException("El pedido no existe.");
-    p.Status = status.Trim();
-    await ctx.SaveChangesAsync();
-    return p;
-}
+    public async Task<Pedido> ActualizarStatusPedido(
+        int pedidoId,
+        string status,
+        ClaimsPrincipal user,
+        [Service] AppDbContext ctx,
+        [Service] IActividadService actividad)
+    {
+        status = (status ?? "").Trim();
+        var p = await ctx.Pedidos.FirstOrDefaultAsync(x => x.Id == pedidoId)
+            ?? throw new GraphQLException("El pedido no existe.");
+
+        // Se aceptan los estados fijos o los que ya contienen un estado de pago ("Pagado (PayPal)"...)
+        if (!EstadosValidos.Contains(status, StringComparer.OrdinalIgnoreCase) && status.Length is < 3 or > 60)
+            throw new GraphQLException("Estatus no válido.");
+
+        var anterior = p.Status;
+        p.Status = status;
+        await ctx.SaveChangesAsync();
+        await actividad.RegistrarAsync("status_cambiado", AuthHelper.ObtenerUsuarioId(user),
+            $"Pedido {p.Id}: '{anterior}' → '{status}'");
+        return p;
+    }
 }

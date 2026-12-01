@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-latest
@@ -17,14 +20,31 @@ jobs:
           dotnet-version: '10.0.x'
 
       - run: dotnet restore back.csproj
+
+      # Calidad: formato según .editorconfig (falla si hay archivos sin formatear)
+      - name: Verificar formato
+        run: dotnet format back.csproj --verify-no-changes --no-restore --severity warn
+
+      # Calidad/seguridad: dependencias con vulnerabilidades conocidas
+      - name: Auditar paquetes vulnerables
+        run: |
+          dotnet list back.csproj package --vulnerable --include-transitive | tee vuln.txt
+          ! grep -q "has the following vulnerable packages" vuln.txt
+
       - run: dotnet build back.csproj -c Release --no-restore
-      - run: dotnet test Tests/back.Tests.csproj -c Release
+      - run: dotnet test Tests/back.Tests.csproj -c Release --logger "trx;LogFileName=results.trx"
       - run: dotnet publish back.csproj -c Release -o publish --no-build
 
       - uses: actions/upload-artifact@v4
         with:
           name: back-publish
           path: publish
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: back-test-results
+          path: Tests/TestResults/*.trx
 
   deploy:
     needs: build-test
@@ -35,4 +55,4 @@ jobs:
     steps:
       - run: |
           test -n "$HOOK" || { echo "::error::Falta el secret RENDER_DEPLOY_HOOK"; exit 1; }
-          curl -fsS -X POST "$HOOK"   
+          curl -fsS -X POST "$HOOK"

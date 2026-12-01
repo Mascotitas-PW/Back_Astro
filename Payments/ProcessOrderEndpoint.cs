@@ -9,7 +9,8 @@ public static class ProcessOrderEndpoint
         app.MapPost("/process_order", async (
             ProcessOrderRequest request,
             ClaimsPrincipal user,
-            MercadoPagoPaymentService mercadoPago) =>
+            MercadoPagoPaymentService mercadoPago,
+            ILogger<MercadoPagoPaymentService> logger) =>
         {
             // Solo se puede pagar a nombre propio (o un administrador).
             var idToken = int.TryParse(
@@ -50,7 +51,11 @@ public static class ProcessOrderEndpoint
             }
             catch (Exception ex)
             {
-                return Results.BadRequest(new { message = ex.Message });
+                // Detalle solo en logs: puede incluir configuración interna (p. ej. "MP_TOKEN is missing")
+                logger.LogError(ex, "Error al procesar el pago con Mercado Pago.");
+                return Results.Json(
+                    new { message = "No se pudo procesar el pago. Inténtalo nuevamente." },
+                    statusCode: StatusCodes.Status500InternalServerError);
             }
         })
         .RequireAuthorization();

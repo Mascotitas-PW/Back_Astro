@@ -15,6 +15,8 @@ using back.Payments.PayPal;
 using back.Services;
 using back.Services.Pedidos;
 using back.Services.Auth;
+using back.Services.Actividad;
+using back.Mcp;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,6 +32,18 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["CLOUDINARY_URL"]))
 else
     builder.Services.AddSingleton<IImageService, ImageService>();
 builder.Services.AddScoped<PedidoService>();
+
+// MongoDB (bitácora de actividad). Sin MONGODB_URI la app sigue funcionando sin bitácora.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["MONGODB_URI"]))
+    builder.Services.AddSingleton<IActividadService, MongoActividadService>();
+else
+    builder.Services.AddSingleton<IActividadService, NullActividadService>();
+
+// MCP (Model Context Protocol): herramientas de consulta para asistentes de IA
+builder.Services
+    .AddMcpServer()
+    .WithHttpTransport()
+    .WithTools<MascotitasMcpTools>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<ISkydropxClient, SkydropxClient>(client =>
 {
@@ -115,14 +129,22 @@ builder.Services
     .AddTypeExtension<FacturaMutation>()
     .AddTypeExtension<DomicilioMutation>()
     .AddTypeExtension<DomicilioQueries>()
+    .AddTypeExtension<ActividadQueries>()
     .AddSubscriptionType<Subscription>()
     .AddInMemorySubscriptions()
     .AddFiltering()
     .AddSorting()
-    .AddErrorFilter(error => error.Exception is null
-    ? error
-    : error.WithMessage(
-        $"{error.Exception.GetType().Name}: {error.Exception.Message} | {error.Exception.InnerException?.Message}"))
+    // Los GraphQLException ya traen mensajes legibles. Los detalles de excepciones inesperadas
+    // (rutas, SQL, configuración) solo se muestran en desarrollo.
+    .AddErrorFilter(error =>
+    {
+        if (error.Exception is null || builder.Environment.IsDevelopment())
+            return error.Exception is null
+                ? error
+                : error.WithMessage(
+                    $"{error.Exception.GetType().Name}: {error.Exception.Message} | {error.Exception.InnerException?.Message}");
+        return error.WithMessage("Ocurrió un error inesperado. Inténtalo nuevamente.");
+    })
     .ModifyRequestOptions(options =>
     {
         options.IncludeExceptionDetails =
@@ -153,6 +175,9 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.MapGraphQL("/graphql");
+
+// Servidor MCP: solo administradores (JWT con rol Admin)
+app.MapMcp("/mcp").RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPost("/api/imagenes", async (
     IFormFile file,
