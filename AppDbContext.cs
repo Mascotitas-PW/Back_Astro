@@ -19,6 +19,9 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<User>().Property(usuario => usuario.EmailVerificado).HasDefaultValue(true);
+        modelBuilder.Entity<User>().Property(usuario => usuario.IntentosCodigoVerificacion).HasDefaultValue(0);
+
         modelBuilder.Entity<Pedido>(e =>
         {
             e.ToTable("Pedido");

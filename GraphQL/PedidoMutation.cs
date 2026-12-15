@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using back.Models;
 using back.Payments;
+using back.Services;
 using back.Services.Actividad;
 using back.Services.Auth;
 using back.Services.Pedidos;
@@ -141,7 +142,8 @@ public class PedidoMutation
         string status,
         ClaimsPrincipal user,
         [Service] AppDbContext ctx,
-        [Service] IActividadService actividad)
+        [Service] IActividadService actividad,
+        [Service] NotificacionPedidoService notificacionPedido)
     {
         status = (status ?? "").Trim();
         var p = await ctx.Pedidos.FirstOrDefaultAsync(x => x.Id == pedidoId)
@@ -154,6 +156,7 @@ public class PedidoMutation
         var anterior = p.Status;
         p.Status = status;
         await ctx.SaveChangesAsync();
+        await notificacionPedido.NotificarEstadoAsync(p);
         await actividad.RegistrarAsync("status_cambiado", AuthHelper.ObtenerUsuarioId(user),
             $"Pedido {p.Id}: '{anterior}' → '{status}'");
         return p;

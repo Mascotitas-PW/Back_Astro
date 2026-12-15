@@ -81,6 +81,8 @@ Se lee de *user-secrets*, `appsettings` o variables de entorno (en Render/Linux 
 |`Jwt:Issuer` / `Jwt:Audience`|No|Por defecto `mascotitas`|
 |`Jwt:ExpireHours`|No|Duración del token en horas (por defecto 8)|
 |`Google:ClientId`|Para Google|ID de cliente de Google|
+|`Email:ResendApiKey`|Para registro por correo|Clave secreta de la API de Resend|
+|`Email:From`|Para registro por correo|Remitente verificado, por ejemplo `Mascotitas <no-reply@tudominio.com>`|
 |`MP_TOKEN`|Para tarjeta|Access token de Mercado Pago|
 |`MERCADOPAGO_CURRENCY`|No|Por defecto `MXN`|
 |`PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`|Para PayPal|Credenciales de la app|
@@ -110,6 +112,7 @@ Se lee de *user-secrets*, `appsettings` o variables de entorno (en Render/Linux 
 |Query|`misDomicilios`, `terminosAceptados`, `misFacturas`, `misDatosFiscales`|Sesión|
 |Query|`catalogoUsosCfdi`, `catalogoRegimenesFiscales`|Público|
 |Mutation|`registrar`, `login`, `loginGoogle`|Público|
+|Mutation|`verificarCorreo`, `reenviarCodigoVerificacion`|Público (el código vence en 10 minutos)|
 |Mutation|`crearProducto`, `actualizarProducto`, `eliminarProducto`|Admin|
 |Mutation|`crearPedido` (tarjeta), `crearPedidoSinPago` (efectivo)|Sesión (propietario o Admin)|
 |Mutation|`actualizarStatusPedido`, `registrarVenta`|Admin|
@@ -153,6 +156,7 @@ Expone herramientas de solo consulta, protegidas con JWT de Admin:
 - **Factura:** solo para pedidos con estado "Entregado", una por pedido, IVA 16 % (`TasaOCuota 0.160000`), clave SAT `65210301`. Si hubo envío gratis, el envío aparece por su importe cotizado con el atributo `Descuento` (CFDI 4.0), y el total fiscal coincide con lo cobrado. Facturama recibe el descuento como `Discount` en cada item.
 - **Venta interna (serie V):** `registrarVenta` genera un comprobante de control interno con el mismo criterio de envío y descuento. No es CFDI.
 - **Errores:** las excepciones de validación llegan al cliente como mensajes legibles; cualquier otra devuelve un 500 genérico sin detalles internos.
+- **Correo:** Resend envía códigos de verificación al registrar, y notificaciones cuando se crea un pedido o cambia su estado. El login con contraseña requiere correo verificado; Google usa la validación de email de su token.
 
 ## Pruebas
 

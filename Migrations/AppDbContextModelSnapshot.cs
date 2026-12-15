@@ -524,6 +524,25 @@ namespace back.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("CodigoVerificacionEnviadoUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CodigoVerificacionExpiraUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CodigoVerificacionHash")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("EmailVerificado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("IntentosCodigoVerificacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasColumnType("text");

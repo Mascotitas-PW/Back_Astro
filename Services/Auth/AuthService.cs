@@ -2,10 +2,18 @@ using back.Models;
 using HotChocolate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
 
 namespace back.Services.Auth;
 
-public class AuthService(AppDbContext context, IJwtService jwt, IConfiguration configuration) : IAuthService
+public class AuthService(
+    AppDbContext context,
+    IJwtService jwt,
+    IConfiguration configuration,
+    IEmailSender emailSender) : IAuthService
 {
     public async Task<string> RegistrarAsync(string nombre, string email, string password)
     {
@@ -16,7 +24,7 @@ public class AuthService(AppDbContext context, IJwtService jwt, IConfiguration c
         if (nombre.Length < 2)
             throw new GraphQLException("Escribe tu nombre.");
 
-        if (!email.Contains('@') || email.Length < 5)
+        if (!EsCorreoValido(email))
             throw new GraphQLException("El correo no es válido.");
 
         if ((password ?? "").Length < 6)
@@ -25,17 +33,90 @@ public class AuthService(AppDbContext context, IJwtService jwt, IConfiguration c
         if (await context.Usuarios.AnyAsync(u => u.email == email))
             throw new GraphQLException("Ya existe una cuenta con ese correo.");
 
-        context.Usuarios.Add(new User
+        var codigo = GenerarCodigo();
+        var usuario = new User
         {
             Nombre = nombre,
             email = email,
             Password = BCrypt.Net.BCrypt.HashPassword(password),
+            EmailVerificado = false,
+            CodigoVerificacionHash = HashCodigo(email, codigo),
+            CodigoVerificacionExpiraUtc = DateTime.UtcNow.AddMinutes(10),
             // Siempre Cliente: el rol enviado por el cliente se ignora.
             Rol = "Cliente"
-        });
+        };
 
+        context.Usuarios.Add(usuario);
         await context.SaveChangesAsync();
-        return "Usuario registrado correctamente.";
+        try
+        {
+            await emailSender.EnviarAsync(
+                email,
+                "Confirma tu correo de Mascotitas",
+                $"<p>Hola {HtmlEncoder.Default.Encode(nombre)},</p><p>Tu código para confirmar el correo es:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:4px\">{codigo}</p><p>El código vence en 10 minutos.</p>");
+        }
+        catch
+        {
+            context.Usuarios.Remove(usuario);
+            await context.SaveChangesAsync();
+            throw;
+        }
+        usuario.CodigoVerificacionEnviadoUtc = DateTime.UtcNow;
+        await context.SaveChangesAsync();
+        return "Cuenta creada. Revisa tu correo e ingresa el código de verificación.";
+    }
+
+    public async Task<string> VerificarCorreoAsync(string email, string codigo)
+    {
+        email = NormalizarCorreo(email);
+        var usuario = await context.Usuarios.FirstOrDefaultAsync(u => u.email == email);
+        if (usuario is null || usuario.EmailVerificado)
+            throw new GraphQLException("El código no es válido o ya venció.");
+
+        if (usuario.IntentosCodigoVerificacion >= 5 ||
+            usuario.CodigoVerificacionExpiraUtc <= DateTime.UtcNow ||
+            usuario.CodigoVerificacionHash is null)
+            throw new GraphQLException("El código no es válido o ya venció. Solicita uno nuevo.");
+
+        usuario.IntentosCodigoVerificacion++;
+        if (!CodigoCoincide(usuario.email, codigo, usuario.CodigoVerificacionHash))
+        {
+            await context.SaveChangesAsync();
+            throw new GraphQLException("El código no es válido o ya venció.");
+        }
+
+        usuario.EmailVerificado = true;
+        usuario.CodigoVerificacionHash = null;
+        usuario.CodigoVerificacionExpiraUtc = null;
+        usuario.CodigoVerificacionEnviadoUtc = null;
+        usuario.IntentosCodigoVerificacion = 0;
+        await context.SaveChangesAsync();
+        return "Correo verificado. Ya puedes iniciar sesión.";
+    }
+
+    public async Task<string> ReenviarCodigoVerificacionAsync(string email)
+    {
+        email = NormalizarCorreo(email);
+        var usuario = await context.Usuarios.FirstOrDefaultAsync(u => u.email == email);
+        if (usuario is null || usuario.EmailVerificado)
+            return "Si la cuenta existe y necesita verificación, enviaremos un código.";
+
+        var ahora = DateTime.UtcNow;
+        if (usuario.CodigoVerificacionEnviadoUtc is DateTime enviado && ahora - enviado < TimeSpan.FromMinutes(1))
+            return "Si la cuenta existe y necesita verificación, enviaremos un código.";
+
+        var codigo = GenerarCodigo();
+        usuario.CodigoVerificacionHash = HashCodigo(email, codigo);
+        usuario.CodigoVerificacionExpiraUtc = ahora.AddMinutes(10);
+        usuario.IntentosCodigoVerificacion = 0;
+        await context.SaveChangesAsync();
+        await emailSender.EnviarAsync(
+            email,
+            "Tu nuevo código de Mascotitas",
+            $"<p>Hola {HtmlEncoder.Default.Encode(usuario.Nombre)},</p><p>Tu nuevo código es:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:4px\">{codigo}</p><p>El código vence en 10 minutos.</p>");
+        usuario.CodigoVerificacionEnviadoUtc = DateTime.UtcNow;
+        await context.SaveChangesAsync();
+        return "Si la cuenta existe y necesita verificación, enviaremos un código.";
     }
 
     public async Task<AuthPayload> LoginAsync(string email, string password)
@@ -46,6 +127,8 @@ public class AuthService(AppDbContext context, IJwtService jwt, IConfiguration c
 
         if (usuario is null || !VerificarPassword(usuario, password ?? ""))
             throw new GraphQLException("Correo o contraseña incorrectos.");
+        if (!usuario.EmailVerificado)
+            throw new GraphQLException("Confirma tu correo antes de iniciar sesión.");
 
         // Si el usuario se guardó antes con la contraseña en texto plano,
         // se convierte a hash en su primer login correcto.
@@ -108,9 +191,19 @@ public class AuthService(AppDbContext context, IJwtService jwt, IConfiguration c
                 Nombre = string.IsNullOrWhiteSpace(payload.Name) ? email.Split('@')[0] : payload.Name,
                 email = email,
                 Password = "",      // cuenta solo de Google: no entra con contraseña
-                Rol = "Cliente"
+                Rol = "Cliente",
+                EmailVerificado = true
             };
             context.Usuarios.Add(usuario);
+            await context.SaveChangesAsync();
+        }
+        else if (!usuario.EmailVerificado)
+        {
+            usuario.EmailVerificado = true;
+            usuario.CodigoVerificacionHash = null;
+            usuario.CodigoVerificacionExpiraUtc = null;
+            usuario.CodigoVerificacionEnviadoUtc = null;
+            usuario.IntentosCodigoVerificacion = 0;
             await context.SaveChangesAsync();
         }
 
@@ -123,5 +216,44 @@ public class AuthService(AppDbContext context, IJwtService jwt, IConfiguration c
             Rol = usuario.Rol,
             Usuario = usuario
         };
+    }
+
+    private static string NormalizarCorreo(string email) => (email ?? "").Trim().ToLowerInvariant();
+
+    private static bool EsCorreoValido(string email)
+    {
+        try
+        {
+            var parsed = new MailAddress(email);
+            return string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private static string GenerarCodigo() => RandomNumberGenerator.GetInt32(0, 100_000_000).ToString("D8");
+
+    private string HashCodigo(string email, string codigo)
+    {
+        var key = configuration["Jwt:Key"]
+            ?? throw new InvalidOperationException("Falta Jwt:Key.");
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(key));
+        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes($"{email}:{codigo}")));
+    }
+
+    private bool CodigoCoincide(string email, string codigo, string hashGuardado)
+    {
+        try
+        {
+            var hashIngresado = Convert.FromHexString(HashCodigo(email, (codigo ?? "").Trim()));
+            var hashEsperado = Convert.FromHexString(hashGuardado);
+            return CryptographicOperations.FixedTimeEquals(hashIngresado, hashEsperado);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 }

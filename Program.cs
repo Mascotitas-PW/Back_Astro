@@ -27,6 +27,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<NotificacionPedidoService>();
+builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>(client =>
+{
+    client.BaseAddress = new Uri("https://api.resend.com/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 if (!string.IsNullOrWhiteSpace(builder.Configuration["CLOUDINARY_URL"]))
     builder.Services.AddSingleton<IImageService, CloudinaryImageService>();
 else
@@ -311,6 +317,11 @@ using (var scope = app.Services.CreateScope())
             "CREATE UNIQUE INDEX IF NOT EXISTS \"UX_Pedido_Usuario_Numero\" ON \"Pedido\" (\"UsuarioId\", \"NumeroPedidoUsuario\")");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Factura\" ADD COLUMN IF NOT EXISTS \"Origen\" text NOT NULL DEFAULT 'Cliente'");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Factura\" ADD COLUMN IF NOT EXISTS \"NumeroPedido\" integer NOT NULL DEFAULT 0");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Usuarios\" ADD COLUMN IF NOT EXISTS \"EmailVerificado\" boolean NOT NULL DEFAULT TRUE");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Usuarios\" ADD COLUMN IF NOT EXISTS \"CodigoVerificacionHash\" text NULL");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Usuarios\" ADD COLUMN IF NOT EXISTS \"CodigoVerificacionExpiraUtc\" timestamp with time zone NULL");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Usuarios\" ADD COLUMN IF NOT EXISTS \"CodigoVerificacionEnviadoUtc\" timestamp with time zone NULL");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Usuarios\" ADD COLUMN IF NOT EXISTS \"IntentosCodigoVerificacion\" integer NOT NULL DEFAULT 0");
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS "CotizacionEnvio" (
                 "Id" uuid PRIMARY KEY,

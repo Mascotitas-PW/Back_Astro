@@ -15,6 +15,21 @@ public class Mutation
         return auth.RegistrarAsync(nombre, email, password);
     }
 
+    public Task<string> VerificarCorreo(
+        string email,
+        string codigo,
+        [Service] IAuthService auth)
+    {
+        return auth.VerificarCorreoAsync(email, codigo);
+    }
+
+    public Task<string> ReenviarCodigoVerificacion(
+        string email,
+        [Service] IAuthService auth)
+    {
+        return auth.ReenviarCodigoVerificacionAsync(email);
+    }
+
 
     public Task<AuthPayload> Login(
         string email,

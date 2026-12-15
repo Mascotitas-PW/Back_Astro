@@ -25,7 +25,11 @@ public sealed record NuevoPedido(
 
 // Único lugar donde se crea un pedido (Mercado Pago, PayPal y pagos fuera de línea).
 // Lanza PaymentRequestException ante datos inválidos; quien lo llame decide cómo mostrarlo.
-public sealed class PedidoService(AppDbContext context, ITopicEventSender sender, IActividadService? actividad = null)
+public sealed class PedidoService(
+    AppDbContext context,
+    ITopicEventSender sender,
+    IActividadService? actividad = null,
+    NotificacionPedidoService? notificacionPedido = null)
 {
     public const decimal TasaIva = 0.16m;
 
@@ -124,6 +128,8 @@ public sealed class PedidoService(AppDbContext context, ITopicEventSender sender
             await tx.CommitAsync(ct);
 
             await PublicarAsync(productos.Values, pedido);
+            if (notificacionPedido is not null)
+                await notificacionPedido.NotificarEstadoAsync(pedido, ct);
             if (actividad is not null)
                 await actividad.RegistrarAsync("pedido_creado", pedido.UsuarioId,
                     $"Pedido {pedido.Id} por {pedido.Total:0.00} MXN ({pedido.Status})");
