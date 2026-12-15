@@ -122,6 +122,71 @@ public class AuthService(
         return "Si la cuenta existe y necesita verificación, enviaremos un código.";
     }
 
+    // La recuperación reutiliza las columnas del código de verificación.
+    // El prefijo en el hash impide usar un código para la otra operación.
+    public async Task<string> SolicitarRecuperacionAsync(string email)
+    {
+        // Misma respuesta exista o no la cuenta
+        const string respuesta = "Si la cuenta existe, enviaremos un código.";
+        email = NormalizarCorreo(email);
+        var usuario = await context.Usuarios.FirstOrDefaultAsync(u => u.email == email);
+        if (usuario is null)
+            return respuesta;
+
+        var ahora = DateTime.UtcNow;
+        if (usuario.CodigoVerificacionEnviadoUtc is DateTime enviado && ahora - enviado < TimeSpan.FromMinutes(1))
+            return respuesta;
+
+        var codigo = GenerarCodigo();
+        usuario.CodigoVerificacionHash = HashCodigo($"reset:{email}", codigo);
+        usuario.CodigoVerificacionExpiraUtc = ahora.AddMinutes(10);
+        usuario.CodigoVerificacionEnviadoUtc = ahora;
+        usuario.IntentosCodigoVerificacion = 0;
+        await context.SaveChangesAsync();
+        try
+        {
+            await emailSender.EnviarAsync(
+                email,
+                "Recupera tu contraseña de Mascotitas",
+                $"<p>Hola {HtmlEncoder.Default.Encode(usuario.Nombre)},</p><p>Tu código para cambiar la contraseña es:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:4px\">{codigo}</p><p>Vence en 10 minutos. Si no lo pediste, ignora este correo.</p>");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo enviar el correo de recuperación a {Email}.", email);
+        }
+        return respuesta;
+    }
+
+    public async Task<string> RestablecerPasswordAsync(string email, string codigo, string nuevaPassword)
+    {
+        if ((nuevaPassword ?? "").Length < 6)
+            throw new GraphQLException("La contraseña debe tener al menos 6 caracteres.");
+
+        email = NormalizarCorreo(email);
+        var usuario = await context.Usuarios.FirstOrDefaultAsync(u => u.email == email);
+        if (usuario is null ||
+            usuario.CodigoVerificacionHash is null ||
+            usuario.CodigoVerificacionExpiraUtc <= DateTime.UtcNow ||
+            usuario.IntentosCodigoVerificacion >= 5)
+            throw new GraphQLException("El código no es válido o ya venció. Solicita uno nuevo.");
+
+        usuario.IntentosCodigoVerificacion++;
+        if (!CodigoCoincide($"reset:{usuario.email}", codigo, usuario.CodigoVerificacionHash))
+        {
+            await context.SaveChangesAsync();
+            throw new GraphQLException("El código no es válido o ya venció.");
+        }
+
+        usuario.Password = BCrypt.Net.BCrypt.HashPassword(nuevaPassword);
+        usuario.EmailVerificado = true; // demostró que el correo es suyo
+        usuario.CodigoVerificacionHash = null;
+        usuario.CodigoVerificacionExpiraUtc = null;
+        usuario.CodigoVerificacionEnviadoUtc = null;
+        usuario.IntentosCodigoVerificacion = 0;
+        await context.SaveChangesAsync();
+        return "Contraseña actualizada.";
+    }
+
     public async Task<AuthPayload> LoginAsync(string email, string password)
     {
         email = (email ?? "").Trim().ToLowerInvariant();

@@ -31,6 +31,22 @@ public class Mutation
     }
 
 
+    public Task<string> SolicitarRecuperacion(
+        string email,
+        [Service] IAuthService auth)
+    {
+        return auth.SolicitarRecuperacionAsync(email);
+    }
+
+    public Task<string> RestablecerPassword(
+        string email,
+        string codigo,
+        string nuevaPassword,
+        [Service] IAuthService auth)
+    {
+        return auth.RestablecerPasswordAsync(email, codigo, nuevaPassword);
+    }
+
     public Task<AuthPayload> Login(
         string email,
         string password,
