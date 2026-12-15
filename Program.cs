@@ -144,9 +144,11 @@ builder.Services
     // (rutas, SQL, configuración) solo se muestran en desarrollo.
     .AddErrorFilter(error =>
     {
-        if (error.Exception is null || builder.Environment.IsDevelopment())
+        if (error.Exception is null || error.Exception is GraphQLException || builder.Environment.IsDevelopment())
             return error.Exception is null
                 ? error
+                : error.Exception is GraphQLException
+                    ? error.WithMessage(error.Exception.Message)
                 : error.WithMessage(
                     $"{error.Exception.GetType().Name}: {error.Exception.Message} | {error.Exception.InnerException?.Message}");
         return error.WithMessage("Ocurrió un error inesperado. Inténtalo nuevamente.");

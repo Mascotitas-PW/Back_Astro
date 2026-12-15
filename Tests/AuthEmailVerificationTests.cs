@@ -4,6 +4,7 @@ using back.Services.Auth;
 using HotChocolate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace back.Tests;
@@ -24,7 +25,8 @@ public sealed class AuthEmailVerificationTests
                 ["Jwt:Key"] = "test-jwt-key-that-is-long-enough-for-hmac"
             })
             .Build();
-        var service = new AuthService(context, new TestJwtService(), configuration, emailSender);
+        var service = new AuthService(context, new TestJwtService(), configuration, emailSender,
+            NullLogger<AuthService>.Instance);
 
         await service.RegistrarAsync("Cliente", "cliente@example.com", "secreto123");
 
@@ -41,6 +43,32 @@ public sealed class AuthEmailVerificationTests
         Assert.Equal("test-token", payload.Token);
     }
 
+    [Fact]
+    public async Task RegistroQueNoPuedeEnviarCorreoDevuelveErrorSeguroYNoGuardaCuenta()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var context = new AppDbContext(options);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Key"] = "test-jwt-key-that-is-long-enough-for-hmac"
+            })
+            .Build();
+        var emailSender = new FailingEmailSender();
+        var service = new AuthService(context, new TestJwtService(), configuration, emailSender,
+            NullLogger<AuthService>.Instance);
+
+        var error = await Assert.ThrowsAsync<GraphQLException>(
+            () => service.RegistrarAsync("Cliente", "cliente@example.com", "secreto123"));
+
+        Assert.Equal(
+            "No se pudo enviar el correo de verificación. Revisa la configuración de Resend o intenta más tarde.",
+            error.Message);
+        Assert.Empty(await context.Usuarios.ToListAsync());
+    }
+
     private sealed class CapturingEmailSender : IEmailSender
     {
         public string? Html { get; private set; }
@@ -50,6 +78,12 @@ public sealed class AuthEmailVerificationTests
             Html = html;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FailingEmailSender : IEmailSender
+    {
+        public Task EnviarAsync(string destinatario, string asunto, string html, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("private-provider-response");
     }
 
     private sealed class TestJwtService : IJwtService

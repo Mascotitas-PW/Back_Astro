@@ -13,7 +13,8 @@ public class AuthService(
     AppDbContext context,
     IJwtService jwt,
     IConfiguration configuration,
-    IEmailSender emailSender) : IAuthService
+    IEmailSender emailSender,
+    ILogger<AuthService> logger) : IAuthService
 {
     public async Task<string> RegistrarAsync(string nombre, string email, string password)
     {
@@ -55,11 +56,13 @@ public class AuthService(
                 "Confirma tu correo de Mascotitas",
                 $"<p>Hola {HtmlEncoder.Default.Encode(nombre)},</p><p>Tu código para confirmar el correo es:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:4px\">{codigo}</p><p>El código vence en 10 minutos.</p>");
         }
-        catch
+        catch (Exception ex)
         {
             context.Usuarios.Remove(usuario);
             await context.SaveChangesAsync();
-            throw;
+            logger.LogError(ex, "No se pudo enviar el correo de verificación a {Email}.", email);
+            throw new GraphQLException(
+                "No se pudo enviar el correo de verificación. Revisa la configuración de Resend o intenta más tarde.");
         }
         usuario.CodigoVerificacionEnviadoUtc = DateTime.UtcNow;
         await context.SaveChangesAsync();
